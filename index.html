@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Healing Aquarium</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #001e36;
+            touch-action: none; /* スマホでのスクロール防止 */
+        }
+        canvas {
+            display: block;
+        }
+        #instruction {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            text-align: center;
+            color: rgba(255, 255, 255, 0.5);
+            font-family: sans-serif;
+            pointer-events: none;
+            font-size: 0.9rem;
+            letter-spacing: 0.1em;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="instruction">画面をクリックしてエサをあげる</div>
+    <canvas id="canvas"></canvas>
+
+<script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+
+    let width, height;
+    let fishes = [];
+    let bubbles = [];
+    let foods = [];
+
+    // カラーパレット（癒やし系）
+    const colors = ['#FF9AA2', '#FFB7B2', '#FFDAC1', '#E2F0CB', '#B5EAD7', '#C7CEEA'];
+
+    // リサイズ処理
+    function resize() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = width;
+        canvas.height = height;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // ユーティリティ
+    const random = (min, max) => Math.random() * (max - min) + min;
+
+    // クラス：魚
+    class Fish {
+        constructor() {
+            this.x = random(0, width);
+            this.y = random(0, height);
+            this.size = random(6, 10);
+            this.color = colors[Math.floor(random(0, colors.length))];
+            this.angle = random(0, Math.PI * 2);
+            this.speed = random(0.5, 1.5);
+            this.turnSpeed = random(0.01, 0.03);
+            this.tailAngle = 0;
+        }
+
+        update() {
+            // エサがある場合、一番近いエサに向かう
+            if (foods.length > 0) {
+                let closestFood = null;
+                let minDist = Infinity;
+                
+                for (let food of foods) {
+                    const dx = food.x - this.x;
+                    const dy = food.y - this.y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    if (dist < minDist) {
+                        minDist = dist;
+                        closestFood = food;
+                    }
+                }
+
+                if (closestFood) {
+                    const dx = closestFood.x - this.x;
+                    const dy = closestFood.y - this.y;
+                    const targetAngle = Math.atan2(dy, dx);
+                    
+                    // スムーズな回転
+                    let diff = targetAngle - this.angle;
+                    while (diff < -Math.PI) diff += Math.PI * 2;
+                    while (diff > Math.PI) diff -= Math.PI * 2;
+                    this.angle += diff * 0.05;
+                    
+                    // エサに近づいたら少し速く
+                    this.x += Math.cos(this.angle) * (this.speed * 1.5);
+                    this.y += Math.sin(this.angle) * (this.speed * 1.5);
+                }
+            } else {
+                // 通常時のゆらぎ移動
+                this.angle += random(-this.turnSpeed, this.turnSpeed);
+                this.x += Math.cos(this.angle) * this.speed;
+                this.y += Math.sin(this.angle) * this.speed;
+            }
+
+            // 壁の判定（画面外に出たら反対側から戻る）
+            if (this.x < -20) this.x = width + 20;
+            if (this.x > width + 20) this.x = -20;
+            if (this.y < -20) this.y = height + 20;
+            if (this.y > height + 20) this.y = -20;
+
+            // 尾ひれの動き
+            this.tailAngle += 0.15;
+        }
+
+        draw() {
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            ctx.rotate(this.angle);
+
+            // 魚の体（光彩効果）
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = this.color;
+            ctx.fillStyle = this.color;
+            
+            // 体
+            ctx.beginPath();
+            ctx.ellipse(0, 0, this.size * 1.5, this.size, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 尾ひれ
+            const tailWag = Math.sin(this.tailAngle) * 5;
+            ctx.beginPath();
+            ctx.moveTo(-this.size, 0);
+            ctx.lineTo(-this.size * 2.5, -this.size + tailWag);
+            ctx.lineTo(-this.size * 2.5, this.size + tailWag);
+            ctx.closePath();
+            ctx.fill();
+
+            // 目
+            ctx.fillStyle = 'rgba(0,0,0,0.3)';
+            ctx.beginPath();
+            ctx.arc(this.size * 0.8, -this.size * 0.3, this.size * 0.15, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+    }
+
+    // クラス：泡
+    class Bubble {
+        constructor() {
+            this.init();
+        }
+        
+        init() {
+            this.x = random(0, width);
+            this.y = height + random(0, 100);
+            this.size = random(1, 4);
+            this.speed = random(0.5, 2);
+            this.wobble = random(0, Math.PI * 2);
+        }
+
+        update() {
+            this.y -= this.speed;
+            this.x += Math.sin(this.wobble) * 0.5;
+            this.wobble += 0.05;
+
+            if (this.y < -10) this.init();
+        }
+
+        draw() {
+            ctx.save();
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+    }
+
+    // クラス：エサ
+    class Food {
+        constructor(x, y) {
+            this.x = x;
+            this.y = y;
+            this.size = 3;
+            this.life = 100; // エサの寿命
+        }
+
+        update() {
+            this.y += 0.5; // ゆっくり沈む
+            this.life -= 0.5;
+        }
+
+        draw() {
+            ctx.save();
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = 'white';
+            ctx.fillStyle = `rgba(255, 255, 200, ${this.life / 100})`;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+    }
+
+    // 初期化
+    for (let i = 0; i < 15; i++) {
+        fishes.push(new Fish());
+    }
+    for (let i = 0; i < 50; i++) {
+        bubbles.push(new Bubble());
+    }
+
+    // クリックイベント
+    window.addEventListener('mousedown', (e) => {
+        foods.push(new Food(e.clientX, e.clientY));
+    });
+    // スマホ用
+    window.addEventListener('touchstart', (e) => {
+        foods.push(new Food(e.touches[0].clientX, e.touches[0].clientY));
+    });
+
+    // アニメーションループ
+    function animate() {
+        // 背景（深い海のグラデーション）
+        const gradient = ctx.createLinearGradient(0, 0, 0, height);
+        gradient.addColorStop(0, '#001e36');
+        gradient.addColorStop(1, '#000812');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, width, height);
+
+        // 泡の描画
+        bubbles.forEach(bubble => {
+            bubble.update();
+            bubble.draw();
+        });
+
+        // エサの描画と管理
+        for (let i = foods.length - 1; i >= 0; i--) {
+            foods[i].update();
+            foods[i].draw();
+            // 魚が食べた判定（簡易的）または寿命尽きたら消す
+            let eaten = false;
+            fishes.forEach(fish => {
+                const dx = fish.x - foods[i].x;
+                const dy = fish.y - foods[i].y;
+                if (Math.sqrt(dx*dx + dy*dy) < 20) {
+                   eaten = true;
+                }
+            });
+
+            if (foods[i].life <= 0 || eaten) {
+                foods.splice(i, 1);
+            }
+        }
+
+        // 魚の描画
+        fishes.forEach(fish => {
+            fish.update();
+            fish.draw();
+        });
+
+        requestAnimationFrame(animate);
+    }
+
+    animate();
+
+</script>
+</body>
+</html>
